@@ -20,6 +20,7 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
+    "build:edge": "tsup && node -e \"require('fs').copyFileSync('dist/index.global.js','edge-extension/index.global.js')\"",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

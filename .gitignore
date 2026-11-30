@@ -170,3 +170,8 @@ server.bin
 # perfomance test
 __pycache__/
 perf/results/
+
+# edge extension (bundle copiado pelo build:edge)
+edge-extension/index.global.js
+edge-extension.zip
+source-code.zip
