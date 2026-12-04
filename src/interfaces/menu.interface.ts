@@ -1,6 +1,9 @@
 export interface IMenuInterface {
   increaseText(destroy?: boolean, btn?: HTMLElement): void;
   increaseTextSpacing(destroy?: boolean, btn?: HTMLElement): void;
+  colorMode(destroy?: boolean): void;
+  updateOptionTexts(): void;
+  darkMode(destroy?: boolean): void;  alignLeft(destroy?: boolean): void;
   invertColors(destroy?: boolean): void;
   grayHues(destroy?: boolean): void;
   underlineLinks(destroy?: boolean): void;

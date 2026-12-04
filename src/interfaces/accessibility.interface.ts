@@ -119,6 +119,7 @@ export interface IAccessibilityHotkeysKeysOptions {
   disableAnimations: Array<any>;
   dyslexicFont: Array<any>;
   hideImages: Array<any>;
+  darkMode: Array<any>;  alignLeft: Array<any>;
 }
 
 export interface IAccessibilityGuideOptions {
@@ -150,6 +151,12 @@ export interface IAccessibilityMenuLabelsOptions {
   hotkeysHelpTitle: string;
   dyslexicFont: string;
   hideImages: string;
+  darkMode: string;
+  colorMode: string;
+  readingMask: string;
+  textLeft: string;
+  textCenter: string;
+  textRight: string;  alignLeft: string;
 }
 
 export interface IAccessibilityModulesOptions {
@@ -165,6 +172,10 @@ export interface IAccessibilityModulesOptions {
   disableAnimations?: boolean;
   dyslexicFont?: boolean;
   hideImages?: boolean;
+  darkMode?: boolean;
+  alignLeft?: boolean;
+  /** Botão único que alterna entre darkMode, invertColors e grayHues. */
+  colorMode?: boolean;
 }
 
 export interface IAccessibilityAnimationsOptions {
@@ -173,15 +184,17 @@ export interface IAccessibilityAnimationsOptions {
 
 export enum AccessibilityModulesType {
   increaseText = 1,
+  colorMode = 2,
   increaseTextSpacing = 3,
+  alignLeft = 4,
   increaseLineHeight = 5,
+  darkMode = 6,
   invertColors = 7,
   grayHues = 8,
   bigCursor = 9,
   readingGuide = 10,
   underlineLinks = 11,
-  textToSpeech = 12,
-  disableAnimations = 14,
+  textToSpeech = 12,  disableAnimations = 14,
   iframeModals = 15,
   customFunctions = 16,
   dyslexicFont = 17,
@@ -203,6 +216,8 @@ export interface IAccessibilityUrlOptions {
 
 export interface IAccessibilityLanguageOptions {
   textToSpeechLang: string;
+  /** Mostra o botão PT/EN no menu. Substitui `labels` e `textToSpeechLang` pelos do idioma escolhido. */
+  toggle?: boolean;
 }
 
 export interface ISessionState {
@@ -213,10 +228,15 @@ export interface ISessionState {
   grayHues?: boolean;
   underlineLinks?: boolean;
   bigCursor?: boolean;
-  readingGuide?: boolean;
+  /** 0 = desligado, 1 = guia, 2 = máscara */
+  readingGuide?: number;
+  darkMode?: boolean;
+  /** 0 = original, 1 = esquerda, 2 = centro, 3 = direita */
+  alignLeft?: number;
 }
 
 export interface IStateValues {
+  darkMode?: boolean;
   underlineLinks?: boolean;
   textToSpeech?: boolean;
   bigCursor?: boolean;

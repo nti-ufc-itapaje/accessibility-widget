@@ -1,10 +1,11 @@
-import { IAccessibility } from './interfaces/accessibility.interface';
+import { IAccessibility, IAccessibilityMenuLabelsOptions } from './interfaces/accessibility.interface';
 import { IMenuInterface } from './interfaces/menu.interface';
 
 export class MenuInterface implements IMenuInterface {
   private _acc: IAccessibility;
   private readBind: any;
   private _dialog!: HTMLDialogElement;
+  private _darkObserver?: MutationObserver;
 
   constructor(accessibility: IAccessibility) {
     this._acc = accessibility;
@@ -55,6 +56,168 @@ export class MenuInterface implements IMenuInterface {
     if (btn) this.updateCycleButton(btn, this._acc.sessionState.lineHeight, 3);
   }
 
+  private colorModes() {
+    return (['darkMode', 'invertColors', 'grayHues'] as const).filter(m => this._acc.options.modules?.[m] !== false);
+  }
+
+  /** Um botão só: original → modo escuro → cores invertidas → tons de cinza → original. */
+  colorMode(destroy?: boolean) {
+    const modes = this.colorModes();
+    const current = modes.findIndex(m => this._acc.stateValues[m]);
+    const next = destroy ? undefined : modes[current + 1];
+    if (current >= 0) this[modes[current]](true);
+    if (next) this[next]();
+  }
+
+  updateColorButton() {
+    const btn = this._acc.menu?.querySelector<HTMLElement>('[data-access-action="colorMode"]');
+    if (!btn) return;
+    const modes = this.colorModes();
+    const current = modes.findIndex(m => this._acc.stateValues[m]);
+    btn.setAttribute('data-color', modes[current] ?? '');
+    this.setButtonText(btn, modes[current] ?? 'colorMode');
+    this.updateCycleButton(btn, current + 1, modes.length);
+  }
+
+  /** O texto acompanha a opção ativa (só o nó de texto: o botão também tem os indicadores). */
+  private setButtonText(btn: HTMLElement, label: keyof IAccessibilityMenuLabelsOptions) {
+    const text = Array.from(btn.childNodes).find(n => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
+    if (text) text.textContent = this._acc.options.labels![label];
+  }
+
+  private readingGuideLabel() {
+    return Number(this._acc.sessionState.readingGuide) === 2 ? 'readingMask' : 'readingGuide';
+  }
+
+  private alignLabel() {
+    return (['alignLeft', 'textLeft', 'textCenter', 'textRight'] as const)[this._acc.sessionState.alignLeft ?? 0];
+  }
+
+  /** Reaplica os textos dos botões com várias opções (usado ao trocar de idioma). */
+  updateOptionTexts() {
+    this.updateColorButton();
+    const find = (action: string) => this._acc.menu?.querySelector<HTMLElement>(`[data-access-action="${action}"]`);
+    const guide = find('readingGuide'); if (guide) this.setButtonText(guide, this.readingGuideLabel());
+    const align = find('alignLeft'); if (align) this.setButtonText(align, this.alignLabel());
+  }
+
+  private moveMask = (e: Event) => {
+    const y = (e as TouchEvent).touches?.[0]?.clientY ?? (e as MouseEvent).clientY;
+    document.querySelector<HTMLElement>('._access-reading-mask')?.style.setProperty('top', `${y - 60}px`);
+  };
+
+  private toggleMask(on: boolean) {
+    document.querySelector('._access-reading-mask')?.remove();
+    document.removeEventListener('mousemove', this.moveMask);
+    document.removeEventListener('touchmove', this.moveMask);
+    if (!on) return;
+
+    // Faixa livre de 120px; a sombra gigante escurece o resto da tela sem bloquear cliques.
+    const mask = document.createElement('div');
+    mask.className = '_access-reading-mask';
+    mask.style.cssText = 'position:fixed;left:0;right:0;top:40%;height:120px;box-shadow:0 0 0 100vmax rgba(0,0,0,.65);z-index:9997;pointer-events:none;';
+    document.body.appendChild(mask);
+    this._acc.common.deployedObjects.set('._access-reading-mask', false);
+    document.addEventListener('mousemove', this.moveMask);
+    document.addEventListener('touchmove', this.moveMask);
+  }
+
+  alignLeft(destroy?: boolean) {
+    const className = '_access-align-left';
+    // Cada clique avança: original → esquerda → centro → direita → original.
+    const aligns = ['left', 'center', 'right'];
+    const level = destroy ? 0 : ((this._acc.sessionState.alignLeft ?? 0) + 1) % 4;
+    this._acc.sessionState.alignLeft = level;
+    this._acc.onChange(true);
+    const btn = this._acc.menu?.querySelector<HTMLElement>('[data-access-action="alignLeft"]');
+    if (btn) {
+      btn.setAttribute('data-align', aligns[level - 1] ?? '');
+      this.setButtonText(btn, this.alignLabel());
+      this.updateCycleButton(btn, level, 3);
+    }
+    document.querySelector('.' + className)?.remove();
+    if (!level) return;
+
+    this._acc.common.injectStyle(`body *:not(._access):not(._access *) { text-align: ${aligns[level - 1]} !important; }`, { className });
+    this._acc.common.deployedObjects.set('.' + className, false);
+  }
+
+  darkMode(destroy?: boolean) {
+    const className = '_access-dark-mode';
+    const on = !destroy && !this._acc.stateValues.darkMode;
+    if (on && this._acc.stateValues.invertColors) this.invertColors(true);
+
+    this._acc.stateValues.darkMode = on;
+    this._acc.sessionState.darkMode = on;
+    this._acc.onChange(true);
+    this.updateColorButton();
+    document.querySelector('.' + className)?.remove();
+    this._darkObserver?.disconnect();
+    document.querySelectorAll('[data-access-dark-bg], [data-access-dark-text]').forEach(el => {
+      el.removeAttribute('data-access-dark-bg');
+      el.removeAttribute('data-access-dark-text');
+    });
+    if (!on) return;
+
+    // Só troca o que é claro (fundo) ou escuro (texto): áreas já escuras e imagens ficam como estão.
+    // ponytail: não trata gradientes, pseudo-elementos nem mudanças de classe depois de ligado.
+    this._acc.common.injectStyle(
+      `html { color-scheme: dark; }
+       [data-access-dark-bg] { background-color: #121212 !important; }
+       [data-access-dark-text] { color: #e6e6e6 !important; }
+       a[data-access-dark-text], a [data-access-dark-text] { color: #8ab4f8 !important; }
+       ._access-menu {
+         --_access-menu-background-color: #121212; --_access-menu-color: #e6e6e6;
+         --_access-menu-item-color: #e6e6e6; --_access-menu-item-icon-color: #cfcfcf;
+         --_access-menu-item-button-background: #242424; --_access-menu-item-button-hover-background-color: #333;
+         --_access-menu-item-button-hover-color: #fff; --_access-menu-item-hover-icon-color: #fff;
+         --_access-menu-item-button-active-color: #8ab4f8; --_access-menu-item-button-active-border-color: #8ab4f8;
+       }
+       ._access-menu .content, ._access-menu ul { background: #121212 !important; }
+       ._access-menu ._access-scrollbar {
+         --_access-scrollbar-track-background-color: #121212; --_access-scrollbar-background-color: #121212;
+       }
+       ._access-menu ._menu-hotkeys-help-btn { color: #e6e6e6; border-color: #555 !important; }
+       ._access-menu ul li button { color: var(--_access-menu-item-color); }
+       ._access-menu ul li button.active { color: #8ab4f8; }
+       ._access-menu-logo { background: #fff; border-radius: 8px; padding: 6px; }`,
+      { className }
+    );
+    this._acc.common.deployedObjects.set('.' + className, false);
+
+    this.darken([this._acc.html, this._acc.body, ...Array.from(this._acc.body.querySelectorAll('*'))]);
+    this._darkObserver = new MutationObserver(mutations => mutations.forEach(m => m.addedNodes.forEach(node => {
+      if (node instanceof Element) this.darken([node, ...Array.from(node.querySelectorAll('*'))]);
+    })));
+    this._darkObserver.observe(this._acc.body, { childList: true, subtree: true });
+  }
+
+  private darken(elements: Element[]) {
+    // Brilho de 0 a 1; null quando a cor é (quase) transparente.
+    // O canvas converte qualquer formato de cor (oklch, lab, hsl...) para RGB.
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const brightness = (color: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return a < 128 ? null : (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    };
+    // Lê tudo antes de marcar: marcar um pai muda a cor herdada pelos filhos.
+    const found = elements.filter(el => !el.closest('._access')).map(el => {
+      const style = getComputedStyle(el);
+      const bg = brightness(style.backgroundColor);
+      const text = brightness(style.color);
+      // Sem fundo em html nem body, o branco é o padrão do navegador.
+      const blankPage = el === this._acc.html && bg === null && brightness(getComputedStyle(this._acc.body).backgroundColor) === null;
+      return { el, bg: blankPage || (bg !== null && bg > 0.6), text: text !== null && text < 0.5 };
+    });
+    found.forEach(({ el, bg, text }) => {
+      if (bg) el.setAttribute('data-access-dark-bg', '');
+      if (text) el.setAttribute('data-access-dark-text', '');
+    });
+  }
+
   invertColors(destroy?: boolean) {
     const counterClass = '_access-invert-counter';
     const removeCounter = () => document.querySelector('.' + counterClass)?.remove();
@@ -72,6 +235,7 @@ export class MenuInterface implements IMenuInterface {
       this._acc.stateValues.invertColors = false;
       this._acc.sessionState.invertColors = false;
       this._acc.onChange(true);
+      this.updateColorButton();
       this._acc.html.style.filter = '';
       removeCounter();
       return;
@@ -82,9 +246,11 @@ export class MenuInterface implements IMenuInterface {
     this._acc.stateValues.invertColors = !this._acc.stateValues.invertColors;
     this._acc.sessionState.invertColors = this._acc.stateValues.invertColors!;
     this._acc.onChange(true);
+    this.updateColorButton();
 
     if (this._acc.stateValues.invertColors) {
       if (this._acc.stateValues.grayHues) this._acc.menuInterface.grayHues(true);
+      if (this._acc.stateValues.darkMode) this.darkMode(true);
       this._acc.html.style.filter = 'invert(1)';
       this._acc.common.injectStyle('._access { filter: invert(1) !important; }', { className: counterClass });
       this._acc.common.deployedObjects.set('.' + counterClass, false);
@@ -108,6 +274,7 @@ export class MenuInterface implements IMenuInterface {
       this._acc.stateValues.grayHues = false;
       this._acc.sessionState.grayHues = false;
       this._acc.onChange(true);
+      this.updateColorButton();
       removeOverlay();
       return;
     }
@@ -117,6 +284,7 @@ export class MenuInterface implements IMenuInterface {
     this._acc.stateValues.grayHues = !this._acc.stateValues.grayHues;
     this._acc.sessionState.grayHues = this._acc.stateValues.grayHues!;
     this._acc.onChange(true);
+    this.updateColorButton();
 
     if (this._acc.stateValues.grayHues) {
       if (this._acc.stateValues.invertColors) this.invertColors(true);
@@ -191,25 +359,21 @@ export class MenuInterface implements IMenuInterface {
   }
 
   readingGuide(destroy?: boolean) {
-    if (destroy) {
-      document.getElementById('access_read_guide_bar')?.remove();
-      if (!this._acc.options.suppressDomInjection)
-        this._acc.menu.querySelector('[data-access-action="readingGuide"]')?.classList.remove('active');
-      this._acc.stateValues.readingGuide = false;
-      this._acc.sessionState.readingGuide = false;
-      this._acc.onChange(true);
-      document.body.removeEventListener('touchmove', this._acc.updateReadGuide, false);
-      document.body.removeEventListener('mousemove', this._acc.updateReadGuide, false);
-      return;
-    }
-
-    if (!this._acc.options.suppressDomInjection)
-      this._acc.menu.querySelector('[data-access-action="readingGuide"]')?.classList.toggle('active');
-    this._acc.stateValues.readingGuide = !this._acc.stateValues.readingGuide;
-    this._acc.sessionState.readingGuide = this._acc.stateValues.readingGuide;
+    // Cada clique avança: desligado → guia → máscara → desligado.
+    const previous = Number(this._acc.sessionState.readingGuide ?? 0);
+    const level = destroy ? 0 : (previous + 1) % 3;
+    this._acc.stateValues.readingGuide = level === 1;
+    this._acc.sessionState.readingGuide = level;
     this._acc.onChange(true);
+    const btn = this._acc.menu?.querySelector<HTMLElement>('[data-access-action="readingGuide"]');
+    if (btn) {
+      btn.setAttribute('data-guide', level === 2 ? 'mask' : '');
+      this.setButtonText(btn, this.readingGuideLabel());
+      this.updateCycleButton(btn, level, 2);
+    }
+    this.toggleMask(level === 2);
 
-    if (this._acc.stateValues.readingGuide) {
+    if (level === 1) {
       const read = document.createElement('div');
       read.id = 'access_read_guide_bar';
       read.classList.add('access_read_guide_bar');
@@ -220,7 +384,7 @@ export class MenuInterface implements IMenuInterface {
       document.getElementById('access_read_guide_bar')?.remove();
       document.body.removeEventListener('touchmove', this._acc.updateReadGuide, false);
       document.body.removeEventListener('mousemove', this._acc.updateReadGuide, false);
-      if (this._acc.stateValues.textToSpeech) this._acc.textToSpeech('Reading Guide Disabled');
+      if (!destroy && level === 0 && this._acc.stateValues.textToSpeech) this._acc.textToSpeech('Reading Guide Disabled');
     }
   }
 

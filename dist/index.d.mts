@@ -63,6 +63,10 @@ declare class Common implements ICommon {
 interface IMenuInterface {
     increaseText(destroy?: boolean, btn?: HTMLElement): void;
     increaseTextSpacing(destroy?: boolean, btn?: HTMLElement): void;
+    colorMode(destroy?: boolean): void;
+    updateOptionTexts(): void;
+    darkMode(destroy?: boolean): void;
+    alignLeft(destroy?: boolean): void;
     invertColors(destroy?: boolean): void;
     grayHues(destroy?: boolean): void;
     underlineLinks(destroy?: boolean): void;
@@ -189,6 +193,8 @@ interface IAccessibilityHotkeysKeysOptions {
     disableAnimations: Array<any>;
     dyslexicFont: Array<any>;
     hideImages: Array<any>;
+    darkMode: Array<any>;
+    alignLeft: Array<any>;
 }
 interface IAccessibilityGuideOptions {
     cBorder: string;
@@ -217,6 +223,13 @@ interface IAccessibilityMenuLabelsOptions {
     hotkeysHelpTitle: string;
     dyslexicFont: string;
     hideImages: string;
+    darkMode: string;
+    colorMode: string;
+    readingMask: string;
+    textLeft: string;
+    textCenter: string;
+    textRight: string;
+    alignLeft: string;
 }
 interface IAccessibilityModulesOptions {
     increaseText?: boolean;
@@ -231,14 +244,21 @@ interface IAccessibilityModulesOptions {
     disableAnimations?: boolean;
     dyslexicFont?: boolean;
     hideImages?: boolean;
+    darkMode?: boolean;
+    alignLeft?: boolean;
+    /** Botão único que alterna entre darkMode, invertColors e grayHues. */
+    colorMode?: boolean;
 }
 interface IAccessibilityAnimationsOptions {
     buttons?: boolean;
 }
 declare enum AccessibilityModulesType {
     increaseText = 1,
+    colorMode = 2,
     increaseTextSpacing = 3,
+    alignLeft = 4,
     increaseLineHeight = 5,
+    darkMode = 6,
     invertColors = 7,
     grayHues = 8,
     bigCursor = 9,
@@ -263,6 +283,8 @@ interface IAccessibilityUrlOptions {
 }
 interface IAccessibilityLanguageOptions {
     textToSpeechLang: string;
+    /** Mostra o botão PT/EN no menu. Substitui `labels` e `textToSpeechLang` pelos do idioma escolhido. */
+    toggle?: boolean;
 }
 interface ISessionState {
     textSize: number;
@@ -272,9 +294,14 @@ interface ISessionState {
     grayHues?: boolean;
     underlineLinks?: boolean;
     bigCursor?: boolean;
-    readingGuide?: boolean;
+    /** 0 = desligado, 1 = guia, 2 = máscara */
+    readingGuide?: number;
+    darkMode?: boolean;
+    /** 0 = original, 1 = esquerda, 2 = centro, 3 = direita */
+    alignLeft?: number;
 }
 interface IStateValues {
+    darkMode?: boolean;
     underlineLinks?: boolean;
     textToSpeech?: boolean;
     bigCursor?: boolean;
@@ -321,6 +348,10 @@ declare class Accessibility implements IAccessibility {
     set isReading(value: boolean);
     get fixedDefaultFont(): string;
     private get defaultOptions();
+    private get lang();
+    private applyLanguage;
+    /** Troca o idioma e atualiza os textos no lugar, sem recriar o menu (mantém o que está ativo). */
+    toggleLanguage(): void;
     initFontSize(): void;
     fontFallback(): void;
     addDefaultOptions(options: IAccessibilityOptions): void;
