@@ -1100,7 +1100,7 @@ var _Accessibility = class _Accessibility {
           dyslexicFont: ["ctrlKey", "altKey", 68],
           hideImages: ["ctrlKey", "altKey", 72],
           darkMode: ["ctrlKey", "altKey", 75],
-          alignLeft: ["ctrlKey", "altKey", 76]
+          alignLeft: ["ctrlKey", "altKey", 74]
         }
       },
       guide: { cBorder: "#20ff69", cBackground: "#000000", height: "12px" },

@@ -77,6 +77,9 @@ new Accessibility.Accessibility({
     increaseText:        true,
     increaseTextSpacing: true,
     increaseLineHeight:  true,
+    alignLeft:           true,
+    colorMode:           true,
+    darkMode:            true,
     invertColors:        true,
     grayHues:            true,
     bigCursor:           true,
@@ -94,9 +97,12 @@ new Accessibility.Accessibility({
   // Logo exibido no rodapé do menu
   logoImage: 'https://exemplo.com/logo.png',
 
-  // Idioma para texto-para-fala
+  // Idioma para texto-para-fala.
+  // `toggle: true` mostra o botão PT/EN no menu (nesse caso o idioma escolhido
+  // substitui `labels` e `textToSpeechLang`).
   language: {
     textToSpeechLang: 'pt-BR',
+    toggle: false,
   },
 });
 ```
@@ -110,10 +116,13 @@ new Accessibility.Accessibility({
 | `increaseText` | Aumenta o tamanho da fonte em 3 níveis, voltando ao tamanho original ao final do ciclo |
 | `increaseTextSpacing` | Aumenta o espaçamento entre palavras e letras em 3 níveis, com o mesmo ciclo |
 | `increaseLineHeight` | Aumenta a altura de linha em 3 níveis, com o mesmo ciclo |
-| `invertColors` | Alto contraste invertendo as cores |
-| `grayHues` | Remove todas as cores (tons de cinza) |
+| `alignLeft` | Alinhamento do texto: esquerda → centro → direita → original |
+| `colorMode` | Botão único "Cores da página": modo escuro → inverter cores → tons de cinza → original |
+| `darkMode` | Opção do `colorMode`: escurece fundos claros e clareia textos escuros, mantendo as imagens |
+| `invertColors` | Opção do `colorMode`: alto contraste invertendo as cores |
+| `grayHues` | Opção do `colorMode`: remove todas as cores (tons de cinza) |
 | `bigCursor` | Cursor do mouse maior |
-| `readingGuide` | Barra horizontal que segue o mouse |
+| `readingGuide` | Barra guia → máscara de leitura → desligado |
 | `underlineLinks` | Sublinha todos os links da página |
 | `textToSpeech` | Lê o conteúdo clicado em voz alta. Cada clique alterna o estado: liga (normal) → rápido → lento → desliga |
 | `disableAnimations` | Remove animações e transições CSS |
@@ -138,6 +147,8 @@ new Accessibility.Accessibility({
 | `increaseText` | `Ctrl+Alt+F` |
 | `increaseTextSpacing` | `Ctrl+Alt+S` |
 | `increaseLineHeight` | `Ctrl+Alt+L` |
+| `alignLeft` | `Ctrl+Alt+J` |
+| `darkMode` | `Ctrl+Alt+K` |
 | `invertColors` | `Ctrl+Alt+I` |
 | `grayHues` | `Ctrl+Alt+G` |
 | `underlineLinks` | `Ctrl+Alt+U` |
@@ -148,7 +159,7 @@ new Accessibility.Accessibility({
 | `dyslexicFont` | `Ctrl+Alt+D` |
 | `hideImages` | `Ctrl+Alt+H` |
 
-Os botões de ciclo (`increaseText`, `increaseTextSpacing`, `increaseLineHeight` — 3 níveis — e `textToSpeech` — normal/rápido/lento/desliga) funcionam do mesmo jeito pelo atalho: cada pressionada avança um passo no ciclo, exatamente como um clique no botão.
+Os botões de ciclo (`increaseText`, `increaseTextSpacing`, `increaseLineHeight` — 3 níveis —, `alignLeft`, `readingGuide` e `textToSpeech` — normal/rápido/lento/desliga) funcionam do mesmo jeito pelo atalho: cada pressionada avança um passo no ciclo, exatamente como um clique no botão.
 
 Quando `hotkeys.enabled` está ligado, um botão de ajuda aparece no rodapé do menu (aberto), logo abaixo do botão "Redefinir". Clicar nele (ou dar Enter com foco nele) abre uma lista com a ação e o atalho de cada módulo ativo.
 
