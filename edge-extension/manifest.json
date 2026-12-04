@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "UFC Itapajé Accessibility",
+  "version": "3.1.0",
+  "description": "Widget de acessibilidade em qualquer site: tamanho de texto, contraste, fonte para dislexia, leitura em voz alta e mais.",
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "accessibility-widget@nti-ufc-itapaje",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["index.global.js", "init.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

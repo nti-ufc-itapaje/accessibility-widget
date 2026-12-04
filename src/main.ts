@@ -13,6 +13,8 @@ import {
 import { IFormattedDim, IJsonToHtml } from './interfaces/common.interface';
 import { IMenuInterface } from './interfaces/menu.interface';
 import { MenuInterface } from './menu-interface';
+import { preferredVoices, ptBRAnnouncements, WidgetLang } from './presets/language';
+import { ptBRLabels } from './presets/pt-br';
 import { Storage } from './storage';
 
 export class Accessibility implements IAccessibility {
@@ -55,8 +57,13 @@ export class Accessibility implements IAccessibility {
       grayHues: false,
       underlineLinks: false,
       bigCursor: false,
-      readingGuide: false,
+      readingGuide: 0,
     };
+
+    if (this.options.language?.toggle) {
+      const saved = this._storage.isSupported() ? this._storage.get('_accessLang') : null;
+      this.applyLanguage(saved ?? (navigator.language?.startsWith('pt') ? 'pt' : 'en'));
+    }
 
     if (this.options.icon?.useEmojis) {
       this.fontFallback();
@@ -128,6 +135,8 @@ export class Accessibility implements IAccessibility {
           disableAnimations: ['ctrlKey', 'altKey', 81],
           dyslexicFont: ['ctrlKey', 'altKey', 68],
           hideImages: ['ctrlKey', 'altKey', 72],
+          darkMode: ['ctrlKey', 'altKey', 75],          
+          alignLeft: ['ctrlKey', 'altKey', 74],
         },
       },
       guide: { cBorder: '#20ff69', cBackground: '#000000', height: '12px' },
@@ -142,7 +151,9 @@ export class Accessibility implements IAccessibility {
         textToSpeech: 'text to speech',
         disableAnimations: 'disable animations', increaseLineHeight: 'increase line height',
         hotkeyPrefix: 'Hotkey: ', hotkeysHelpTitle: 'Keyboard shortcuts',
-        dyslexicFont: 'Dyslexic font', hideImages: 'Hide images',
+        dyslexicFont: 'Dyslexic font', hideImages: 'Hide images', darkMode: 'dark mode',
+        alignLeft: 'align text', colorMode: 'page colors',
+        readingMask: 'reading mask', textLeft: 'align left', textCenter: 'align center', textRight: 'align right',
       },
       textPixelMode: false,
       textEmlMode: true,
@@ -152,7 +163,8 @@ export class Accessibility implements IAccessibility {
         increaseText: true, increaseTextSpacing: true, increaseLineHeight: true,
         invertColors: true, grayHues: true, bigCursor: true, readingGuide: true,
         underlineLinks: true, textToSpeech: true, disableAnimations: true,
-        dyslexicFont: true, hideImages: true,
+        dyslexicFont: true, hideImages: true, darkMode: true,
+        alignLeft: true, colorMode: true,
       },
       modulesOrder: [] as Array<IAccessibilityModuleOrder>,
       session: { persistent: true },
@@ -162,7 +174,7 @@ export class Accessibility implements IAccessibility {
       feedback: { url: '' },
       linkSelector: 'a',
       logoImage: 'https://cdn.jsdelivr.net/npm/ufc-itapaje-accessibility/dist/logo-ufc.png',
-      language: { textToSpeechLang: '' },
+      language: { textToSpeechLang: '', toggle: false },
     };
 
     Object.keys(AccessibilityModulesType)
@@ -173,6 +185,43 @@ export class Accessibility implements IAccessibility {
       });
 
     return res;
+  }
+
+  private get lang(): WidgetLang {
+    return this.options.language!.textToSpeechLang.startsWith('pt') ? 'pt' : 'en';
+  }
+
+  private applyLanguage(lang: WidgetLang) {
+    this.options.labels = lang === 'pt' ? { ...ptBRLabels } : this.defaultOptions.labels;
+    this.options.language!.textToSpeechLang = lang === 'pt' ? 'pt-BR' : 'en-US';
+  }
+
+  /** Troca o idioma e atualiza os textos no lugar, sem recriar o menu (mantém o que está ativo). */
+  toggleLanguage() {
+    const lang: WidgetLang = this.lang === 'pt' ? 'en' : 'pt';
+    this.applyLanguage(lang);
+    if (this._storage.isSupported()) this._storage.set('_accessLang', lang);
+    window.speechSynthesis?.cancel();
+    this._isReading = false;
+
+    const labels = this.options.labels!;
+    // Só o nó de texto: os botões também têm ícone e indicadores como filhos.
+    const setText = (el: Element | null, text: string) => {
+      const node = Array.from(el?.childNodes ?? []).find(n => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
+      if (node) node.textContent = text;
+    };
+    this._menu.querySelectorAll('ul button[data-access-action]').forEach(btn => {
+      const text = (labels as any)[btn.getAttribute('data-access-action')!];
+      if (text) setText(btn, text);
+    });
+    this.menuInterface.updateOptionTexts();
+    setText(this._menu.querySelector('._text-center'), labels.menuTitle!);
+    setText(this._menu.querySelector('._menu-reset-btn span:last-child'), labels.resetTitle!);
+    setText(this._menu.querySelector('._menu-hotkeys-help-btn span:last-child'), labels.hotkeysHelpTitle!);
+    setText(this._menu.querySelector('._menu-lang-btn'), lang === 'pt' ? 'EN' : 'PT');
+    this._menu.querySelector('._menu-close-btn')?.setAttribute('title', labels.closeTitle!);
+    this._menu.querySelector('._menu-reset-btn')?.setAttribute('title', labels.resetTitle!);
+    this._icon?.setAttribute('title', labels.menuTitle!);
   }
 
   initFontSize() {
@@ -305,7 +354,7 @@ export class Accessibility implements IAccessibility {
             min-height: 0;
             border-top-left-radius: 20px;
             border-top-right-radius: 20px;
-            padding: 30px 0px 20px;
+            padding: 14px 0px 20px;
             background: #F3F4F6;
             overflow-y: auto;
         }
@@ -376,10 +425,10 @@ export class Accessibility implements IAccessibility {
           right: calc(-1 * var(--_access-menu-width, ${Accessibility.MENU_WIDTH}));
         }
         ._access-menu ._text-center {
-          font-size: var(--_access-menu-header-font-size, 22px);
+          font-size: var(--_access-menu-header-font-size, 17px);
           font-weight: var(--_access-menu-header-font-weight, bold);
-          margin: var(--_access-menu-header-margin, 0px 0 -15px);
-          padding: 40px 30px !important;
+          margin: var(--_access-menu-header-margin, 0 0 12px);
+          padding: 12px 16px !important;
           color: var(--_access-menu-header-color, #FFFFFF);
           text-align: var(--_access-menu-header-text-align, left);
           background: #0048FF;
@@ -394,32 +443,64 @@ export class Accessibility implements IAccessibility {
         }
 
 
+        /* Tamanho fixo e !important: o CSS de botão do site não pode alterar o fechar */
         ._access-menu ._menu-close-btn {
-
-            padding: 10px;
-            color: #FFFFFF;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            flex: 0 0 32px !important;
+            width: 32px !important;
+            height: 32px !important;
+            min-width: 32px !important;
+            min-height: 32px !important;
+            max-width: 32px !important;
+            max-height: 32px !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            position: static !important;
+            float: none !important;
+            box-sizing: border-box !important;
+            border: none !important;
             border-radius: 50% !important;
-            transition: .3s ease;
-            transform: rotate(0deg);
-            -style: normal !important;
-            background: #0d2f8a;
-            blur: 1.2;
+            box-shadow: none !important;
+            background: #0d2f8a !important;
+            color: #FFFFFF !important;
+            font-size: 20px !important;
+            font-style: normal !important;
+            font-weight: normal !important;
+            line-height: 1 !important;
+            letter-spacing: normal !important;
+            text-transform: none !important;
+            text-indent: 0 !important;
+            text-shadow: none !important;
+            opacity: 1 !important;
             cursor: pointer;
-            font-size: 24px !important;
-            font-weight: bold;
-            align-self: flex-end;
-            justify-self: flex-end;
+            transition: .3s ease;
+            -webkit-appearance: none;
+            appearance: none;
+          }
+
+        ._access-menu ._menu-lang-btn {
+            flex: 0 0 auto !important;
+            width: auto !important;
+            height: 32px !important;
+            min-height: 32px !important;
+            margin: 0 0 0 auto !important;
+            padding: 0 10px !important;
+            border-radius: 16px !important;
+            background: #0d2f8a !important;
+            color: #FFFFFF !important;
+            font-family: inherit !important;
+            font-size: 13px !important;
+            font-weight: bold !important;
+            letter-spacing: normal !important;
+            cursor: pointer;
           }
 
           @media (max-width: 765px) {
           ._access-menu ._text-center {
-            font-size: 18px;
-            padding: 40px 20px;
-          }
-
-          ._access-menu ._menu-close-btn {
-            font-size: 18px;
-            padding: 5px;
+            font-size: 16px;
+            padding: 10px 12px !important;
           }
         }
         ._access-menu ._menu-reset-btn {
@@ -467,7 +548,7 @@ export class Accessibility implements IAccessibility {
           display: flex;
           flex-wrap: wrap;
           gap: 4px;
-          font-size: var(--_access-menu-font-size, 18px);
+          font-size: var(--_access-menu-font-size, 13px);
           margin: 0;
           max-height: 100hv;
           background: #F3F4F6;
@@ -480,8 +561,8 @@ export class Accessibility implements IAccessibility {
           list-style-type: none;
           user-select: none;
           margin: 2px auto;
-          font-size: var(--_access-menu-item-font-size, 18px) !important;
-          line-height: var(--_access-menu-item-line-height, 18px) !important;
+          font-size: var(--_access-menu-item-font-size, 13px) !important;
+          line-height: var(--_access-menu-item-line-height, 16px) !important;
           color: var(--_access-menu-item-color, rgba(0,0,0,.8));
         }
         ._access-menu ul li button {
@@ -531,14 +612,14 @@ export class Accessibility implements IAccessibility {
           font-style: normal;
           text-transform: none;
           line-height: ${!useEmojis ? '1' : '1.1'};
-          font-size: ${!useEmojis ? '24px' : '20px'} !important;
+          font-size: ${!useEmojis ? '32px' : '28px'} !important;
 
           /* Alinhamento corrigido */
           display: flex;
           align-items: center;
           justify-content: center;
-          width: 20px;
-          height: 20px;
+          width: 32px;
+          height: 32px;
 
           -webkit-font-smoothing: antialiased;
           color: var(--_access-menu-item-icon-color, rgba(0,0,0,.6));
@@ -552,7 +633,15 @@ export class Accessibility implements IAccessibility {
         ._access-menu ul li button.active svg path { fill: var(--_access-menu-item-active-icon-color, #0048FF); }
         ._access-menu ul li:hover button:before { color: var(--_access-menu-item-hover-icon-color, #003366); }
         ._access-menu ul li button[data-access-action="increaseText"]:before { content: var(--_access-menu-item-icon-increase-text, ${!useEmojis ? '"zoom_in"' : '"🔼"'}); top: var(--_access-menu-item-icon-increase-text-top, ${iconTop}); left: var(--_access-menu-item-icon-increase-text-left, ${iconLeft}); }
-        ._access-menu ul li button[data-access-action="increaseTextSpacing"]:before { content: var(--_access-menu-item-icon-increase-text-spacing, ${!useEmojis ? '"unfold_more"' : '"🔼"'}); transform: var(--_access-menu-item-icon-increase-text-spacing-transform, rotate(90deg) translate(-7px, 2px)); top: 14px; left: 0; }
+        ._access-menu ul li button[data-access-action="increaseTextSpacing"]:before { content: var(--_access-menu-item-icon-increase-text-spacing, ${!useEmojis ? '"unfold_more"' : '"🔼"'}); transform: var(--_access-menu-item-icon-increase-text-spacing-transform, rotate(90deg)); top: 14px; left: 0; }
+        ._access-menu ul li button[data-access-action="colorMode"]:before { content: var(--_access-menu-item-icon-color-mode, ${!useEmojis ? '"palette"' : '"🎨"'}); top: ${iconTop}; left: ${iconLeft}; }
+        ._access-menu ul li button[data-access-action="colorMode"][data-color="darkMode"]:before { content: var(--_access-menu-item-icon-dark-mode, ${!useEmojis ? '"dark_mode"' : '"🌙"'}); }
+        ._access-menu ul li button[data-access-action="colorMode"][data-color="invertColors"]:before { content: var(--_access-menu-item-icon-invert-colors, ${!useEmojis ? '"invert_colors"' : '"🎆"'}); }
+        ._access-menu ul li button[data-access-action="colorMode"][data-color="grayHues"]:before { content: var(--_access-menu-item-icon-gray-hues, ${!useEmojis ? '"format_color_reset"' : '"🌫️"'}); }
+        ._access-menu ul li button[data-access-action="readingGuide"][data-guide="mask"]:before { content: var(--_access-menu-item-icon-reading-mask, ${!useEmojis ? '"splitscreen"' : '"🔦"'}); }
+        ._access-menu ul li button[data-access-action="alignLeft"]:before { content: var(--_access-menu-item-icon-align-left, ${!useEmojis ? '"format_align_left"' : '"⬅️"'}); top: ${iconTop}; left: ${iconLeft}; }
+        ._access-menu ul li button[data-access-action="alignLeft"][data-align="center"]:before { content: ${!useEmojis ? '"format_align_center"' : '"↔️"'}; }
+        ._access-menu ul li button[data-access-action="alignLeft"][data-align="right"]:before { content: ${!useEmojis ? '"format_align_right"' : '"➡️"'}; }
         ._access-menu ul li button[data-access-action="invertColors"]:before { content: var(--_access-menu-item-icon-invert-colors, ${!useEmojis ? '"invert_colors"' : '"🎆"'}); top: ${iconTop}; left: ${iconLeft}; }
         ._access-menu ul li button[data-access-action="grayHues"]:before { content: var(--_access-menu-item-icon-gray-hues, ${!useEmojis ? '"format_color_reset"' : '"🌫️"'}); top: ${iconTop}; left: ${iconLeft}; }
         ._access-menu ul li button[data-access-action="underlineLinks"]:before { content: var(--_access-menu-item-icon-underline-links, ${!useEmojis ? '"format_underlined"' : '"🔗"'}); top: ${iconTop}; left: ${iconLeft}; }
@@ -620,8 +709,8 @@ export class Accessibility implements IAccessibility {
       { action: 'increaseText', label: labels.increaseText, hotkey: hotkeys.keys.increaseText },
       { action: 'increaseTextSpacing', label: labels.increaseTextSpacing, hotkey: hotkeys.keys.increaseTextSpacing },
       { action: 'increaseLineHeight', label: labels.increaseLineHeight, hotkey: hotkeys.keys.increaseLineHeight },
-      { action: 'invertColors', label: labels.invertColors, hotkey: hotkeys.keys.invertColors },
-      { action: 'grayHues', label: labels.grayHues, hotkey: hotkeys.keys.grayHues },
+      { action: 'colorMode', label: labels.colorMode, hotkey: hotkeys.keys.darkMode },
+      { action: 'alignLeft', label: labels.alignLeft, hotkey: hotkeys.keys.alignLeft },
       { action: 'underlineLinks', label: labels.underlineLinks, hotkey: hotkeys.keys.underlineLinks },
       { action: 'bigCursor', label: labels.bigCursor, hotkey: hotkeys.keys.bigCursor },
       { action: 'readingGuide', label: labels.readingGuide, hotkey: hotkeys.keys.readingGuide },
@@ -654,6 +743,11 @@ export class Accessibility implements IAccessibility {
               attrs: { class: `_menu-close-btn _menu-btn ${this.options.icon!.fontClass}`, style: `font-family: var(--_access-menu-close-btn-font-family, ${this._fixedDefaultFont})`, title: hotkeys.enabled ? this.parseKeys(hotkeys.keys.toggleMenu) : labels.closeTitle },
               children: [this.options.icon!.closeIconElem!],
             },
+            ...(this.options.language?.toggle ? [{
+              type: 'button',
+              attrs: { type: 'button', class: '_menu-lang-btn', title: 'Português / English' },
+              children: [{ type: '#text', text: this.lang === 'pt' ? 'EN' : 'PT' }],
+            }] : []),
             { type: '#text', text: labels.menuTitle },
 
           ],
@@ -740,7 +834,7 @@ export class Accessibility implements IAccessibility {
     setTimeout(() => {
       const ic = document.getElementById('iconBigCursor');
       if (ic) {
-        ic.outerHTML += '<svg version="1.1" id="iconBigCursorSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" style="position:absolute;width:19px;height:19px;top:9px;left:9px" xml:space="preserve"><path d="M 423.547 323.115 l -320 -320 c -3.051 -3.051 -7.637 -3.947 -11.627 -2.304 s -6.592 5.547 -6.592 9.856 V 480 c 0 4.501 2.837 8.533 7.083 10.048 c 4.224 1.536 8.981 0.192 11.84 -3.285 l 85.205 -104.128 l 56.853 123.179 c 1.792 3.883 5.653 6.187 9.685 6.187 c 1.408 0 2.837 -0.277 4.203 -0.875 l 74.667 -32 c 2.645 -1.131 4.736 -3.285 5.76 -5.973 c 1.024 -2.688 0.939 -5.675 -0.277 -8.299 l -57.024 -123.52 h 132.672 c 4.309 0 8.213 -2.603 9.856 -6.592 C 427.515 330.752 426.598 326.187 423.547 323.115 Z"/></svg>';
+        ic.outerHTML += '<svg version="1.1" id="iconBigCursorSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" style="width:32px;height:32px;flex:0 0 auto" xml:space="preserve"><path d="M 423.547 323.115 l -320 -320 c -3.051 -3.051 -7.637 -3.947 -11.627 -2.304 s -6.592 5.547 -6.592 9.856 V 480 c 0 4.501 2.837 8.533 7.083 10.048 c 4.224 1.536 8.981 0.192 11.84 -3.285 l 85.205 -104.128 l 56.853 123.179 c 1.792 3.883 5.653 6.187 9.685 6.187 c 1.408 0 2.837 -0.277 4.203 -0.875 l 74.667 -32 c 2.645 -1.131 4.736 -3.285 5.76 -5.973 c 1.024 -2.688 0.939 -5.675 -0.277 -8.299 l -57.024 -123.52 h 132.672 c 4.309 0 8.213 -2.603 9.856 -6.592 C 427.515 330.752 426.598 326.187 423.547 323.115 Z"/></svg>';
         document.getElementById('iconBigCursor')?.remove();
       }
     }, 1);
@@ -754,6 +848,8 @@ export class Accessibility implements IAccessibility {
       }, false);
     };
 
+    // Só click: em <button> o Enter já gera click, e um keyup extra trocaria o idioma duas vezes.
+    menuElem.querySelector('._menu-lang-btn')?.addEventListener('click', () => this.toggleLanguage());
     addToggleListener(menuElem.querySelector('._menu-close-btn'), () => this.toggleMenu());
     addToggleListener(menuElem.querySelector('._menu-reset-btn'), () => this.resetAll());
     addToggleListener(menuElem.querySelector('._menu-hotkeys-help-btn'), () => this.menuInterface.hotkeysHelp());
@@ -836,6 +932,7 @@ export class Accessibility implements IAccessibility {
     this.menuInterface.readingGuide(true);
     this.menuInterface.dyslexicFont(true);
     this.menuInterface.hideImages(true);
+    this.menuInterface.darkMode(true);    this.menuInterface.alignLeft(true);
     this.resetTextSize();
     this.resetTextSpace();
     this.resetLineHeight();
@@ -921,25 +1018,24 @@ export class Accessibility implements IAccessibility {
     let factor = (isIncrease ? 1 : -1) * (this.options.textEmlMode ? 20 : 2);
     const exclude = Array.from(document.querySelectorAll('._access *'));
 
-    document.querySelectorAll('*:not(._access)').forEach(el => {
+    // Lê tudo antes de escrever: alterar o pai muda o valor herdado pelo filho, que somaria o aumento de novo.
+    const changes: Array<[HTMLElement, string]> = [];
+    document.querySelectorAll<HTMLElement>('*:not(._access)').forEach(el => {
       if (exclude.includes(el)) return;
+      const style = getComputedStyle(el);
+      let lh = style.lineHeight;
       if (this.options.textPixelMode) {
-        const lh = getComputedStyle(el).lineHeight;
-        if (lh?.includes('px')) {
-          if (!el.getAttribute('data-init-line-height')) el.setAttribute('data-init-line-height', lh);
-          (el as HTMLElement).style.lineHeight = (parseInt(lh) + factor) + 'px';
-        }
+        if (lh?.includes('px')) changes.push([el, (parseInt(lh) + factor) + 'px']);
       } else if (this.options.textEmlMode) {
-        let lh = getComputedStyle(el).lineHeight;
-        const fs = getComputedStyle(el).fontSize;
-        if (lh === 'normal') lh = (parseInt(fs) * 1.2) + 'px';
-        if (lh?.includes('px')) {
-          const pct = (parseInt(lh) * 100) / parseInt(fs);
-          if (!el.getAttribute('data-init-line-height')) el.setAttribute('data-init-line-height', pct + '%');
-          (el as HTMLElement).style.lineHeight = (pct + factor) + '%';
-        }
-        if (typeof this._stateValues.body.lineHeight === 'undefined') this._stateValues.body.lineHeight = '';
+        const fs = parseFloat(style.fontSize);
+        if (lh === 'normal') lh = (fs * 1.2) + 'px';
+        if (lh?.includes('px')) changes.push([el, Math.round((parseFloat(lh) * 100) / fs + factor) + '%']);
       }
+    });
+    // Guarda o estilo inline original (em geral vazio), para o reset devolver o controle ao CSS do site.
+    changes.forEach(([el, value]) => {
+      if (!el.hasAttribute('data-init-line-height')) el.setAttribute('data-init-line-height', el.style.lineHeight);
+      el.style.lineHeight = value;
     });
     if (this._stateValues.textToSpeech) this.textToSpeech(`Line Height ${isIncrease ? 'Increased' : 'Decreased'}`);
   }
@@ -979,12 +1075,19 @@ export class Accessibility implements IAccessibility {
     if (!candidates.length) return undefined;
     const exact = candidates.filter(v => v.lang.toLowerCase() === target);
     const pool = exact.length ? exact : candidates;
+    if (this.options.language?.toggle) {
+      for (const name of preferredVoices[base as WidgetLang] ?? []) {
+        const match = candidates.find(v => name.test(v.name));
+        if (match) return match;
+      }
+    }
     return pool.find(v => !v.localService) ?? pool[0];
   }
 
   textToSpeech(text: string) {
     const w = window as any;
     if (!w.SpeechSynthesisUtterance || !w.speechSynthesis) return;
+    if (this.options.language!.textToSpeechLang.startsWith('pt')) text = ptBRAnnouncements[text] ?? text;
     const msg = new w.SpeechSynthesisUtterance(text);
     msg.lang = this.options.language!.textToSpeechLang;
     msg.rate = this._stateValues.speechRate;
@@ -1125,11 +1228,12 @@ export class Accessibility implements IAccessibility {
       if (n > 0) while (n--) this.alterLineHeight(true);
       else while (n++) this.alterLineHeight(false);
     }
+    if (s.darkMode) this.menuInterface.darkMode();    for (let n = Number(s.alignLeft ?? 0); n > 0; n--) this.menuInterface.alignLeft();
     if (s.invertColors) this.menuInterface.invertColors();
     if (s.grayHues) this.menuInterface.grayHues();
     if (s.underlineLinks) this.menuInterface.underlineLinks();
     if (s.bigCursor) this.menuInterface.bigCursor();
-    if (s.readingGuide) this.menuInterface.readingGuide();
+    for (let n = Number(s.readingGuide ?? 0); n > 0; n--) this.menuInterface.readingGuide();
     this.sessionState = s;
   }
 

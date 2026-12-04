@@ -18,4 +18,10 @@ export const ptBRLabels: IAccessibilityMenuLabelsOptions = {
   hotkeysHelpTitle: 'Atalhos de teclado',
   dyslexicFont: 'Fonte para dislexia',
   hideImages: 'Ocultar imagens',
+  darkMode: 'Modo escuro',
+  colorMode: 'Cores da página',
+  readingMask: 'Máscara de leitura',
+  textLeft: 'Alinhar à esquerda',
+  textCenter: 'Centralizar texto',
+  textRight: 'Alinhar à direita',  alignLeft: 'Alinhar texto',
 };

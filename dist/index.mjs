@@ -152,8 +152,11 @@ var Common = _Common;
 // src/interfaces/accessibility.interface.ts
 var AccessibilityModulesType = /* @__PURE__ */ ((AccessibilityModulesType2) => {
   AccessibilityModulesType2[AccessibilityModulesType2["increaseText"] = 1] = "increaseText";
+  AccessibilityModulesType2[AccessibilityModulesType2["colorMode"] = 2] = "colorMode";
   AccessibilityModulesType2[AccessibilityModulesType2["increaseTextSpacing"] = 3] = "increaseTextSpacing";
+  AccessibilityModulesType2[AccessibilityModulesType2["alignLeft"] = 4] = "alignLeft";
   AccessibilityModulesType2[AccessibilityModulesType2["increaseLineHeight"] = 5] = "increaseLineHeight";
+  AccessibilityModulesType2[AccessibilityModulesType2["darkMode"] = 6] = "darkMode";
   AccessibilityModulesType2[AccessibilityModulesType2["invertColors"] = 7] = "invertColors";
   AccessibilityModulesType2[AccessibilityModulesType2["grayHues"] = 8] = "grayHues";
   AccessibilityModulesType2[AccessibilityModulesType2["bigCursor"] = 9] = "bigCursor";
@@ -171,6 +174,11 @@ var AccessibilityModulesType = /* @__PURE__ */ ((AccessibilityModulesType2) => {
 // src/menu-interface.ts
 var MenuInterface = class {
   constructor(accessibility) {
+    this.moveMask = (e) => {
+      var _a, _b, _c, _d;
+      const y = (_c = (_b = (_a = e.touches) == null ? void 0 : _a[0]) == null ? void 0 : _b.clientY) != null ? _c : e.clientY;
+      (_d = document.querySelector("._access-reading-mask")) == null ? void 0 : _d.style.setProperty("top", `${y - 60}px`);
+    };
     this._acc = accessibility;
     this.readBind = this._acc.read.bind(this._acc);
   }
@@ -222,6 +230,155 @@ var MenuInterface = class {
     }
     if (btn) this.updateCycleButton(btn, this._acc.sessionState.lineHeight, 3);
   }
+  colorModes() {
+    return ["darkMode", "invertColors", "grayHues"].filter((m) => {
+      var _a;
+      return ((_a = this._acc.options.modules) == null ? void 0 : _a[m]) !== false;
+    });
+  }
+  /** Um botão só: original → modo escuro → cores invertidas → tons de cinza → original. */
+  colorMode(destroy) {
+    const modes = this.colorModes();
+    const current = modes.findIndex((m) => this._acc.stateValues[m]);
+    const next = destroy ? void 0 : modes[current + 1];
+    if (current >= 0) this[modes[current]](true);
+    if (next) this[next]();
+  }
+  updateColorButton() {
+    var _a, _b, _c;
+    const btn = (_a = this._acc.menu) == null ? void 0 : _a.querySelector('[data-access-action="colorMode"]');
+    if (!btn) return;
+    const modes = this.colorModes();
+    const current = modes.findIndex((m) => this._acc.stateValues[m]);
+    btn.setAttribute("data-color", (_b = modes[current]) != null ? _b : "");
+    this.setButtonText(btn, (_c = modes[current]) != null ? _c : "colorMode");
+    this.updateCycleButton(btn, current + 1, modes.length);
+  }
+  /** O texto acompanha a opção ativa (só o nó de texto: o botão também tem os indicadores). */
+  setButtonText(btn, label) {
+    const text = Array.from(btn.childNodes).find((n) => {
+      var _a;
+      return n.nodeType === Node.TEXT_NODE && ((_a = n.textContent) == null ? void 0 : _a.trim());
+    });
+    if (text) text.textContent = this._acc.options.labels[label];
+  }
+  readingGuideLabel() {
+    return Number(this._acc.sessionState.readingGuide) === 2 ? "readingMask" : "readingGuide";
+  }
+  alignLabel() {
+    var _a;
+    return ["alignLeft", "textLeft", "textCenter", "textRight"][(_a = this._acc.sessionState.alignLeft) != null ? _a : 0];
+  }
+  /** Reaplica os textos dos botões com várias opções (usado ao trocar de idioma). */
+  updateOptionTexts() {
+    this.updateColorButton();
+    const find = (action) => {
+      var _a;
+      return (_a = this._acc.menu) == null ? void 0 : _a.querySelector(`[data-access-action="${action}"]`);
+    };
+    const guide = find("readingGuide");
+    if (guide) this.setButtonText(guide, this.readingGuideLabel());
+    const align = find("alignLeft");
+    if (align) this.setButtonText(align, this.alignLabel());
+  }
+  toggleMask(on) {
+    var _a;
+    (_a = document.querySelector("._access-reading-mask")) == null ? void 0 : _a.remove();
+    document.removeEventListener("mousemove", this.moveMask);
+    document.removeEventListener("touchmove", this.moveMask);
+    if (!on) return;
+    const mask = document.createElement("div");
+    mask.className = "_access-reading-mask";
+    mask.style.cssText = "position:fixed;left:0;right:0;top:40%;height:120px;box-shadow:0 0 0 100vmax rgba(0,0,0,.65);z-index:9997;pointer-events:none;";
+    document.body.appendChild(mask);
+    this._acc.common.deployedObjects.set("._access-reading-mask", false);
+    document.addEventListener("mousemove", this.moveMask);
+    document.addEventListener("touchmove", this.moveMask);
+  }
+  alignLeft(destroy) {
+    var _a, _b, _c, _d;
+    const className = "_access-align-left";
+    const aligns = ["left", "center", "right"];
+    const level = destroy ? 0 : (((_a = this._acc.sessionState.alignLeft) != null ? _a : 0) + 1) % 4;
+    this._acc.sessionState.alignLeft = level;
+    this._acc.onChange(true);
+    const btn = (_b = this._acc.menu) == null ? void 0 : _b.querySelector('[data-access-action="alignLeft"]');
+    if (btn) {
+      btn.setAttribute("data-align", (_c = aligns[level - 1]) != null ? _c : "");
+      this.setButtonText(btn, this.alignLabel());
+      this.updateCycleButton(btn, level, 3);
+    }
+    (_d = document.querySelector("." + className)) == null ? void 0 : _d.remove();
+    if (!level) return;
+    this._acc.common.injectStyle(`body *:not(._access):not(._access *) { text-align: ${aligns[level - 1]} !important; }`, { className });
+    this._acc.common.deployedObjects.set("." + className, false);
+  }
+  darkMode(destroy) {
+    var _a, _b;
+    const className = "_access-dark-mode";
+    const on = !destroy && !this._acc.stateValues.darkMode;
+    if (on && this._acc.stateValues.invertColors) this.invertColors(true);
+    this._acc.stateValues.darkMode = on;
+    this._acc.sessionState.darkMode = on;
+    this._acc.onChange(true);
+    this.updateColorButton();
+    (_a = document.querySelector("." + className)) == null ? void 0 : _a.remove();
+    (_b = this._darkObserver) == null ? void 0 : _b.disconnect();
+    document.querySelectorAll("[data-access-dark-bg], [data-access-dark-text]").forEach((el) => {
+      el.removeAttribute("data-access-dark-bg");
+      el.removeAttribute("data-access-dark-text");
+    });
+    if (!on) return;
+    this._acc.common.injectStyle(
+      `html { color-scheme: dark; }
+       [data-access-dark-bg] { background-color: #121212 !important; }
+       [data-access-dark-text] { color: #e6e6e6 !important; }
+       a[data-access-dark-text], a [data-access-dark-text] { color: #8ab4f8 !important; }
+       ._access-menu {
+         --_access-menu-background-color: #121212; --_access-menu-color: #e6e6e6;
+         --_access-menu-item-color: #e6e6e6; --_access-menu-item-icon-color: #cfcfcf;
+         --_access-menu-item-button-background: #242424; --_access-menu-item-button-hover-background-color: #333;
+         --_access-menu-item-button-hover-color: #fff; --_access-menu-item-hover-icon-color: #fff;
+         --_access-menu-item-button-active-color: #8ab4f8; --_access-menu-item-button-active-border-color: #8ab4f8;
+       }
+       ._access-menu .content, ._access-menu ul { background: #121212 !important; }
+       ._access-menu ._access-scrollbar {
+         --_access-scrollbar-track-background-color: #121212; --_access-scrollbar-background-color: #121212;
+       }
+       ._access-menu ._menu-hotkeys-help-btn { color: #e6e6e6; border-color: #555 !important; }
+       ._access-menu ul li button { color: var(--_access-menu-item-color); }
+       ._access-menu ul li button.active { color: #8ab4f8; }
+       ._access-menu-logo { background: #fff; border-radius: 8px; padding: 6px; }`,
+      { className }
+    );
+    this._acc.common.deployedObjects.set("." + className, false);
+    this.darken([this._acc.html, this._acc.body, ...Array.from(this._acc.body.querySelectorAll("*"))]);
+    this._darkObserver = new MutationObserver((mutations) => mutations.forEach((m) => m.addedNodes.forEach((node) => {
+      if (node instanceof Element) this.darken([node, ...Array.from(node.querySelectorAll("*"))]);
+    })));
+    this._darkObserver.observe(this._acc.body, { childList: true, subtree: true });
+  }
+  darken(elements) {
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const brightness = (color) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return a < 128 ? null : (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    };
+    const found = elements.filter((el) => !el.closest("._access")).map((el) => {
+      const style = getComputedStyle(el);
+      const bg = brightness(style.backgroundColor);
+      const text = brightness(style.color);
+      const blankPage = el === this._acc.html && bg === null && brightness(getComputedStyle(this._acc.body).backgroundColor) === null;
+      return { el, bg: blankPage || bg !== null && bg > 0.6, text: text !== null && text < 0.5 };
+    });
+    found.forEach(({ el, bg, text }) => {
+      if (bg) el.setAttribute("data-access-dark-bg", "");
+      if (text) el.setAttribute("data-access-dark-text", "");
+    });
+  }
   invertColors(destroy) {
     var _a, _b;
     const counterClass = "_access-invert-counter";
@@ -241,6 +398,7 @@ var MenuInterface = class {
       this._acc.stateValues.invertColors = false;
       this._acc.sessionState.invertColors = false;
       this._acc.onChange(true);
+      this.updateColorButton();
       this._acc.html.style.filter = "";
       removeCounter();
       return;
@@ -250,8 +408,10 @@ var MenuInterface = class {
     this._acc.stateValues.invertColors = !this._acc.stateValues.invertColors;
     this._acc.sessionState.invertColors = this._acc.stateValues.invertColors;
     this._acc.onChange(true);
+    this.updateColorButton();
     if (this._acc.stateValues.invertColors) {
       if (this._acc.stateValues.grayHues) this._acc.menuInterface.grayHues(true);
+      if (this._acc.stateValues.darkMode) this.darkMode(true);
       this._acc.html.style.filter = "invert(1)";
       this._acc.common.injectStyle("._access { filter: invert(1) !important; }", { className: counterClass });
       this._acc.common.deployedObjects.set("." + counterClass, false);
@@ -275,6 +435,7 @@ var MenuInterface = class {
       this._acc.stateValues.grayHues = false;
       this._acc.sessionState.grayHues = false;
       this._acc.onChange(true);
+      this.updateColorButton();
       removeOverlay();
       return;
     }
@@ -283,6 +444,7 @@ var MenuInterface = class {
     this._acc.stateValues.grayHues = !this._acc.stateValues.grayHues;
     this._acc.sessionState.grayHues = this._acc.stateValues.grayHues;
     this._acc.onChange(true);
+    this.updateColorButton();
     if (this._acc.stateValues.grayHues) {
       if (this._acc.stateValues.invertColors) this.invertColors(true);
       const overlay = document.createElement("div");
@@ -351,24 +513,20 @@ var MenuInterface = class {
       this._acc.textToSpeech(this._acc.stateValues.bigCursor ? "Big Cursor Enabled" : "Big Cursor Disabled");
   }
   readingGuide(destroy) {
-    var _a, _b, _c, _d;
-    if (destroy) {
-      (_a = document.getElementById("access_read_guide_bar")) == null ? void 0 : _a.remove();
-      if (!this._acc.options.suppressDomInjection)
-        (_b = this._acc.menu.querySelector('[data-access-action="readingGuide"]')) == null ? void 0 : _b.classList.remove("active");
-      this._acc.stateValues.readingGuide = false;
-      this._acc.sessionState.readingGuide = false;
-      this._acc.onChange(true);
-      document.body.removeEventListener("touchmove", this._acc.updateReadGuide, false);
-      document.body.removeEventListener("mousemove", this._acc.updateReadGuide, false);
-      return;
-    }
-    if (!this._acc.options.suppressDomInjection)
-      (_c = this._acc.menu.querySelector('[data-access-action="readingGuide"]')) == null ? void 0 : _c.classList.toggle("active");
-    this._acc.stateValues.readingGuide = !this._acc.stateValues.readingGuide;
-    this._acc.sessionState.readingGuide = this._acc.stateValues.readingGuide;
+    var _a, _b, _c;
+    const previous = Number((_a = this._acc.sessionState.readingGuide) != null ? _a : 0);
+    const level = destroy ? 0 : (previous + 1) % 3;
+    this._acc.stateValues.readingGuide = level === 1;
+    this._acc.sessionState.readingGuide = level;
     this._acc.onChange(true);
-    if (this._acc.stateValues.readingGuide) {
+    const btn = (_b = this._acc.menu) == null ? void 0 : _b.querySelector('[data-access-action="readingGuide"]');
+    if (btn) {
+      btn.setAttribute("data-guide", level === 2 ? "mask" : "");
+      this.setButtonText(btn, this.readingGuideLabel());
+      this.updateCycleButton(btn, level, 2);
+    }
+    this.toggleMask(level === 2);
+    if (level === 1) {
       const read = document.createElement("div");
       read.id = "access_read_guide_bar";
       read.classList.add("access_read_guide_bar");
@@ -376,10 +534,10 @@ var MenuInterface = class {
       document.body.addEventListener("touchmove", this._acc.updateReadGuide, false);
       document.body.addEventListener("mousemove", this._acc.updateReadGuide, false);
     } else {
-      (_d = document.getElementById("access_read_guide_bar")) == null ? void 0 : _d.remove();
+      (_c = document.getElementById("access_read_guide_bar")) == null ? void 0 : _c.remove();
       document.body.removeEventListener("touchmove", this._acc.updateReadGuide, false);
       document.body.removeEventListener("mousemove", this._acc.updateReadGuide, false);
-      if (this._acc.stateValues.textToSpeech) this._acc.textToSpeech("Reading Guide Disabled");
+      if (!destroy && level === 0 && this._acc.stateValues.textToSpeech) this._acc.textToSpeech("Reading Guide Disabled");
     }
   }
   dispatchTextToSpeechState(state) {
@@ -700,6 +858,61 @@ var MenuInterface = class {
   }
 };
 
+// src/presets/language.ts
+var ptBRAnnouncements = {
+  "Text Size Increased": "Texto aumentado",
+  "Text Size Decreased": "Texto diminu\xEDdo",
+  "Line Height Increased": "Altura de linha aumentada",
+  "Line Height Decreased": "Altura de linha diminu\xEDda",
+  "Text Spacing Increased": "Espa\xE7amento aumentado",
+  "Text Spacing Decreased": "Espa\xE7amento diminu\xEDdo",
+  "Colors Inverted": "Cores invertidas",
+  "Colors Set To Normal": "Cores normais",
+  "Gray Hues Enabled.": "Tons de cinza ativados",
+  "Gray Hues Disabled.": "Tons de cinza desativados",
+  "Links UnderLined": "Links sublinhados",
+  "Links UnderLine Removed": "Sublinhado dos links removido",
+  "Big Cursor Enabled": "Cursor grande ativado",
+  "Big Cursor Disabled": "Cursor grande desativado",
+  "Reading Guide Disabled": "Guia de leitura desativado",
+  "Screen Reader enabled. Reading Pace - Normal": "Leitor ativado. Velocidade normal",
+  "Reading Pace - Fast": "Velocidade r\xE1pida",
+  "Reading Pace - Slow": "Velocidade lenta",
+  "Screen Reader - Disabled": "Leitor desativado"
+};
+var preferredVoices = {
+  pt: [/francisca/i, /thalita/i, /maria/i, /luciana/i, /google português/i],
+  en: [/\bguy\b/i, /andrew/i, /christopher/i, /\bdavid\b/i, /\bmark\b/i, /google uk english male/i, /\balex\b/i, /daniel/i]
+};
+
+// src/presets/pt-br.ts
+var ptBRLabels = {
+  resetTitle: "Resetar",
+  closeTitle: "Fechar",
+  menuTitle: "Menu de Acessibilidade",
+  increaseText: "Aumentar texto",
+  increaseTextSpacing: "Aumentar espa\xE7amento",
+  invertColors: "Inverter cores",
+  grayHues: "Tons de cinza",
+  bigCursor: "Cursor grande",
+  readingGuide: "Guia de leitura",
+  underlineLinks: "Sublinhar links",
+  textToSpeech: "Texto para fala",
+  disableAnimations: "Desativar anima\xE7\xF5es",
+  increaseLineHeight: "Aumentar altura de linha",
+  hotkeyPrefix: "Atalho: ",
+  hotkeysHelpTitle: "Atalhos de teclado",
+  dyslexicFont: "Fonte para dislexia",
+  hideImages: "Ocultar imagens",
+  darkMode: "Modo escuro",
+  colorMode: "Cores da p\xE1gina",
+  readingMask: "M\xE1scara de leitura",
+  textLeft: "Alinhar \xE0 esquerda",
+  textCenter: "Centralizar texto",
+  textRight: "Alinhar \xE0 direita",
+  alignLeft: "Alinhar texto"
+};
+
 // src/storage.ts
 var Storage = class {
   has(key) {
@@ -738,7 +951,7 @@ var Storage = class {
 var _Accessibility = class _Accessibility {
   constructor(options = {}) {
     this._isReading = false;
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e, _f;
     this._common = new Common();
     this._storage = new Storage();
     this._fixedDefaultFont = this._common.getFixedFont("Material Icons");
@@ -756,13 +969,17 @@ var _Accessibility = class _Accessibility {
       grayHues: false,
       underlineLinks: false,
       bigCursor: false,
-      readingGuide: false
+      readingGuide: 0
     };
-    if ((_a = this.options.icon) == null ? void 0 : _a.useEmojis) {
+    if ((_a = this.options.language) == null ? void 0 : _a.toggle) {
+      const saved = this._storage.isSupported() ? this._storage.get("_accessLang") : null;
+      this.applyLanguage(saved != null ? saved : ((_b = navigator.language) == null ? void 0 : _b.startsWith("pt")) ? "pt" : "en");
+    }
+    if ((_c = this.options.icon) == null ? void 0 : _c.useEmojis) {
       this.fontFallback();
       this.build();
     } else {
-      this._common.injectIconsFont((_c = (_b = this.options.icon) == null ? void 0 : _b.fontFaceSrc) != null ? _c : [], (hasError) => {
+      this._common.injectIconsFont((_e = (_d = this.options.icon) == null ? void 0 : _d.fontFaceSrc) != null ? _e : [], (hasError) => {
         var _a2;
         this.build();
         if ((_a2 = this.options.icon) == null ? void 0 : _a2.fontFamilyValidation) {
@@ -779,7 +996,7 @@ var _Accessibility = class _Accessibility {
         }
       });
     }
-    if ((_d = this.options.modules) == null ? void 0 : _d.textToSpeech) {
+    if ((_f = this.options.modules) == null ? void 0 : _f.textToSpeech) {
       window.addEventListener("beforeunload", () => {
         if (this._isReading) {
           window.speechSynthesis.cancel();
@@ -847,7 +1064,9 @@ var _Accessibility = class _Accessibility {
           textToSpeech: ["ctrlKey", "altKey", 84],
           disableAnimations: ["ctrlKey", "altKey", 81],
           dyslexicFont: ["ctrlKey", "altKey", 68],
-          hideImages: ["ctrlKey", "altKey", 72]
+          hideImages: ["ctrlKey", "altKey", 72],
+          darkMode: ["ctrlKey", "altKey", 75],
+          alignLeft: ["ctrlKey", "altKey", 74]
         }
       },
       guide: { cBorder: "#20ff69", cBackground: "#000000", height: "12px" },
@@ -870,7 +1089,14 @@ var _Accessibility = class _Accessibility {
         hotkeyPrefix: "Hotkey: ",
         hotkeysHelpTitle: "Keyboard shortcuts",
         dyslexicFont: "Dyslexic font",
-        hideImages: "Hide images"
+        hideImages: "Hide images",
+        darkMode: "dark mode",
+        alignLeft: "align text",
+        colorMode: "page colors",
+        readingMask: "reading mask",
+        textLeft: "align left",
+        textCenter: "align center",
+        textRight: "align right"
       },
       textPixelMode: false,
       textEmlMode: true,
@@ -888,7 +1114,10 @@ var _Accessibility = class _Accessibility {
         textToSpeech: true,
         disableAnimations: true,
         dyslexicFont: true,
-        hideImages: true
+        hideImages: true,
+        darkMode: true,
+        alignLeft: true,
+        colorMode: true
       },
       modulesOrder: [],
       session: { persistent: true },
@@ -898,13 +1127,50 @@ var _Accessibility = class _Accessibility {
       feedback: { url: "" },
       linkSelector: "a",
       logoImage: "https://cdn.jsdelivr.net/npm/ufc-itapaje-accessibility/dist/logo-ufc.png",
-      language: { textToSpeechLang: "" }
+      language: { textToSpeechLang: "", toggle: false }
     };
     Object.keys(AccessibilityModulesType).filter((k) => !isNaN(parseInt(k))).forEach((k) => {
       const n = parseInt(k);
       res.modulesOrder.push({ type: n, order: n });
     });
     return res;
+  }
+  get lang() {
+    return this.options.language.textToSpeechLang.startsWith("pt") ? "pt" : "en";
+  }
+  applyLanguage(lang) {
+    this.options.labels = lang === "pt" ? { ...ptBRLabels } : this.defaultOptions.labels;
+    this.options.language.textToSpeechLang = lang === "pt" ? "pt-BR" : "en-US";
+  }
+  /** Troca o idioma e atualiza os textos no lugar, sem recriar o menu (mantém o que está ativo). */
+  toggleLanguage() {
+    var _a, _b, _c, _d;
+    const lang = this.lang === "pt" ? "en" : "pt";
+    this.applyLanguage(lang);
+    if (this._storage.isSupported()) this._storage.set("_accessLang", lang);
+    (_a = window.speechSynthesis) == null ? void 0 : _a.cancel();
+    this._isReading = false;
+    const labels = this.options.labels;
+    const setText = (el, text) => {
+      var _a2;
+      const node = Array.from((_a2 = el == null ? void 0 : el.childNodes) != null ? _a2 : []).find((n) => {
+        var _a3;
+        return n.nodeType === Node.TEXT_NODE && ((_a3 = n.textContent) == null ? void 0 : _a3.trim());
+      });
+      if (node) node.textContent = text;
+    };
+    this._menu.querySelectorAll("ul button[data-access-action]").forEach((btn) => {
+      const text = labels[btn.getAttribute("data-access-action")];
+      if (text) setText(btn, text);
+    });
+    this.menuInterface.updateOptionTexts();
+    setText(this._menu.querySelector("._text-center"), labels.menuTitle);
+    setText(this._menu.querySelector("._menu-reset-btn span:last-child"), labels.resetTitle);
+    setText(this._menu.querySelector("._menu-hotkeys-help-btn span:last-child"), labels.hotkeysHelpTitle);
+    setText(this._menu.querySelector("._menu-lang-btn"), lang === "pt" ? "EN" : "PT");
+    (_b = this._menu.querySelector("._menu-close-btn")) == null ? void 0 : _b.setAttribute("title", labels.closeTitle);
+    (_c = this._menu.querySelector("._menu-reset-btn")) == null ? void 0 : _c.setAttribute("title", labels.resetTitle);
+    (_d = this._icon) == null ? void 0 : _d.setAttribute("title", labels.menuTitle);
   }
   initFontSize() {
     if (!this._htmlInitFS) {
@@ -1032,7 +1298,7 @@ var _Accessibility = class _Accessibility {
             min-height: 0;
             border-top-left-radius: 20px;
             border-top-right-radius: 20px;
-            padding: 30px 0px 20px;
+            padding: 14px 0px 20px;
             background: #F3F4F6;
             overflow-y: auto;
         }
@@ -1103,10 +1369,10 @@ var _Accessibility = class _Accessibility {
           right: calc(-1 * var(--_access-menu-width, ${_Accessibility.MENU_WIDTH}));
         }
         ._access-menu ._text-center {
-          font-size: var(--_access-menu-header-font-size, 22px);
+          font-size: var(--_access-menu-header-font-size, 17px);
           font-weight: var(--_access-menu-header-font-weight, bold);
-          margin: var(--_access-menu-header-margin, 0px 0 -15px);
-          padding: 40px 30px !important;
+          margin: var(--_access-menu-header-margin, 0 0 12px);
+          padding: 12px 16px !important;
           color: var(--_access-menu-header-color, #FFFFFF);
           text-align: var(--_access-menu-header-text-align, left);
           background: #0048FF;
@@ -1121,32 +1387,64 @@ var _Accessibility = class _Accessibility {
         }
 
 
+        /* Tamanho fixo e !important: o CSS de bot\xE3o do site n\xE3o pode alterar o fechar */
         ._access-menu ._menu-close-btn {
-
-            padding: 10px;
-            color: #FFFFFF;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            flex: 0 0 32px !important;
+            width: 32px !important;
+            height: 32px !important;
+            min-width: 32px !important;
+            min-height: 32px !important;
+            max-width: 32px !important;
+            max-height: 32px !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            position: static !important;
+            float: none !important;
+            box-sizing: border-box !important;
+            border: none !important;
             border-radius: 50% !important;
-            transition: .3s ease;
-            transform: rotate(0deg);
-            -style: normal !important;
-            background: #0d2f8a;
-            blur: 1.2;
+            box-shadow: none !important;
+            background: #0d2f8a !important;
+            color: #FFFFFF !important;
+            font-size: 20px !important;
+            font-style: normal !important;
+            font-weight: normal !important;
+            line-height: 1 !important;
+            letter-spacing: normal !important;
+            text-transform: none !important;
+            text-indent: 0 !important;
+            text-shadow: none !important;
+            opacity: 1 !important;
             cursor: pointer;
-            font-size: 24px !important;
-            font-weight: bold;
-            align-self: flex-end;
-            justify-self: flex-end;
+            transition: .3s ease;
+            -webkit-appearance: none;
+            appearance: none;
+          }
+
+        ._access-menu ._menu-lang-btn {
+            flex: 0 0 auto !important;
+            width: auto !important;
+            height: 32px !important;
+            min-height: 32px !important;
+            margin: 0 0 0 auto !important;
+            padding: 0 10px !important;
+            border-radius: 16px !important;
+            background: #0d2f8a !important;
+            color: #FFFFFF !important;
+            font-family: inherit !important;
+            font-size: 13px !important;
+            font-weight: bold !important;
+            letter-spacing: normal !important;
+            cursor: pointer;
           }
 
           @media (max-width: 765px) {
           ._access-menu ._text-center {
-            font-size: 18px;
-            padding: 40px 20px;
-          }
-
-          ._access-menu ._menu-close-btn {
-            font-size: 18px;
-            padding: 5px;
+            font-size: 16px;
+            padding: 10px 12px !important;
           }
         }
         ._access-menu ._menu-reset-btn {
@@ -1194,7 +1492,7 @@ var _Accessibility = class _Accessibility {
           display: flex;
           flex-wrap: wrap;
           gap: 4px;
-          font-size: var(--_access-menu-font-size, 18px);
+          font-size: var(--_access-menu-font-size, 13px);
           margin: 0;
           max-height: 100hv;
           background: #F3F4F6;
@@ -1207,8 +1505,8 @@ var _Accessibility = class _Accessibility {
           list-style-type: none;
           user-select: none;
           margin: 2px auto;
-          font-size: var(--_access-menu-item-font-size, 18px) !important;
-          line-height: var(--_access-menu-item-line-height, 18px) !important;
+          font-size: var(--_access-menu-item-font-size, 13px) !important;
+          line-height: var(--_access-menu-item-line-height, 16px) !important;
           color: var(--_access-menu-item-color, rgba(0,0,0,.8));
         }
         ._access-menu ul li button {
@@ -1258,14 +1556,14 @@ var _Accessibility = class _Accessibility {
           font-style: normal;
           text-transform: none;
           line-height: ${!useEmojis ? "1" : "1.1"};
-          font-size: ${!useEmojis ? "24px" : "20px"} !important;
+          font-size: ${!useEmojis ? "32px" : "28px"} !important;
 
           /* Alinhamento corrigido */
           display: flex;
           align-items: center;
           justify-content: center;
-          width: 20px;
-          height: 20px;
+          width: 32px;
+          height: 32px;
 
           -webkit-font-smoothing: antialiased;
           color: var(--_access-menu-item-icon-color, rgba(0,0,0,.6));
@@ -1279,7 +1577,15 @@ var _Accessibility = class _Accessibility {
         ._access-menu ul li button.active svg path { fill: var(--_access-menu-item-active-icon-color, #0048FF); }
         ._access-menu ul li:hover button:before { color: var(--_access-menu-item-hover-icon-color, #003366); }
         ._access-menu ul li button[data-access-action="increaseText"]:before { content: var(--_access-menu-item-icon-increase-text, ${!useEmojis ? '"zoom_in"' : '"\u{1F53C}"'}); top: var(--_access-menu-item-icon-increase-text-top, ${iconTop}); left: var(--_access-menu-item-icon-increase-text-left, ${iconLeft}); }
-        ._access-menu ul li button[data-access-action="increaseTextSpacing"]:before { content: var(--_access-menu-item-icon-increase-text-spacing, ${!useEmojis ? '"unfold_more"' : '"\u{1F53C}"'}); transform: var(--_access-menu-item-icon-increase-text-spacing-transform, rotate(90deg) translate(-7px, 2px)); top: 14px; left: 0; }
+        ._access-menu ul li button[data-access-action="increaseTextSpacing"]:before { content: var(--_access-menu-item-icon-increase-text-spacing, ${!useEmojis ? '"unfold_more"' : '"\u{1F53C}"'}); transform: var(--_access-menu-item-icon-increase-text-spacing-transform, rotate(90deg)); top: 14px; left: 0; }
+        ._access-menu ul li button[data-access-action="colorMode"]:before { content: var(--_access-menu-item-icon-color-mode, ${!useEmojis ? '"palette"' : '"\u{1F3A8}"'}); top: ${iconTop}; left: ${iconLeft}; }
+        ._access-menu ul li button[data-access-action="colorMode"][data-color="darkMode"]:before { content: var(--_access-menu-item-icon-dark-mode, ${!useEmojis ? '"dark_mode"' : '"\u{1F319}"'}); }
+        ._access-menu ul li button[data-access-action="colorMode"][data-color="invertColors"]:before { content: var(--_access-menu-item-icon-invert-colors, ${!useEmojis ? '"invert_colors"' : '"\u{1F386}"'}); }
+        ._access-menu ul li button[data-access-action="colorMode"][data-color="grayHues"]:before { content: var(--_access-menu-item-icon-gray-hues, ${!useEmojis ? '"format_color_reset"' : '"\u{1F32B}\uFE0F"'}); }
+        ._access-menu ul li button[data-access-action="readingGuide"][data-guide="mask"]:before { content: var(--_access-menu-item-icon-reading-mask, ${!useEmojis ? '"splitscreen"' : '"\u{1F526}"'}); }
+        ._access-menu ul li button[data-access-action="alignLeft"]:before { content: var(--_access-menu-item-icon-align-left, ${!useEmojis ? '"format_align_left"' : '"\u2B05\uFE0F"'}); top: ${iconTop}; left: ${iconLeft}; }
+        ._access-menu ul li button[data-access-action="alignLeft"][data-align="center"]:before { content: ${!useEmojis ? '"format_align_center"' : '"\u2194\uFE0F"'}; }
+        ._access-menu ul li button[data-access-action="alignLeft"][data-align="right"]:before { content: ${!useEmojis ? '"format_align_right"' : '"\u27A1\uFE0F"'}; }
         ._access-menu ul li button[data-access-action="invertColors"]:before { content: var(--_access-menu-item-icon-invert-colors, ${!useEmojis ? '"invert_colors"' : '"\u{1F386}"'}); top: ${iconTop}; left: ${iconLeft}; }
         ._access-menu ul li button[data-access-action="grayHues"]:before { content: var(--_access-menu-item-icon-gray-hues, ${!useEmojis ? '"format_color_reset"' : '"\u{1F32B}\uFE0F"'}); top: ${iconTop}; left: ${iconLeft}; }
         ._access-menu ul li button[data-access-action="underlineLinks"]:before { content: var(--_access-menu-item-icon-underline-links, ${!useEmojis ? '"format_underlined"' : '"\u{1F517}"'}); top: ${iconTop}; left: ${iconLeft}; }
@@ -1334,7 +1640,7 @@ var _Accessibility = class _Accessibility {
     return this.options.labels.hotkeyPrefix + arr.map((val) => Number.isInteger(val) ? String.fromCharCode(val).toLowerCase() : val.replace("Key", "")).join("+");
   }
   injectMenu() {
-    var _a, _b;
+    var _a, _b, _c, _d;
     const labels = this.options.labels;
     const hotkeys = this.options.hotkeys;
     const mods = (_a = this.options.modules) != null ? _a : {};
@@ -1342,8 +1648,8 @@ var _Accessibility = class _Accessibility {
       { action: "increaseText", label: labels.increaseText, hotkey: hotkeys.keys.increaseText },
       { action: "increaseTextSpacing", label: labels.increaseTextSpacing, hotkey: hotkeys.keys.increaseTextSpacing },
       { action: "increaseLineHeight", label: labels.increaseLineHeight, hotkey: hotkeys.keys.increaseLineHeight },
-      { action: "invertColors", label: labels.invertColors, hotkey: hotkeys.keys.invertColors },
-      { action: "grayHues", label: labels.grayHues, hotkey: hotkeys.keys.grayHues },
+      { action: "colorMode", label: labels.colorMode, hotkey: hotkeys.keys.darkMode },
+      { action: "alignLeft", label: labels.alignLeft, hotkey: hotkeys.keys.alignLeft },
       { action: "underlineLinks", label: labels.underlineLinks, hotkey: hotkeys.keys.underlineLinks },
       { action: "bigCursor", label: labels.bigCursor, hotkey: hotkeys.keys.bigCursor },
       { action: "readingGuide", label: labels.readingGuide, hotkey: hotkeys.keys.readingGuide },
@@ -1374,6 +1680,11 @@ var _Accessibility = class _Accessibility {
               attrs: { class: `_menu-close-btn _menu-btn ${this.options.icon.fontClass}`, style: `font-family: var(--_access-menu-close-btn-font-family, ${this._fixedDefaultFont})`, title: hotkeys.enabled ? this.parseKeys(hotkeys.keys.toggleMenu) : labels.closeTitle },
               children: [this.options.icon.closeIconElem]
             },
+            ...((_b = this.options.language) == null ? void 0 : _b.toggle) ? [{
+              type: "button",
+              attrs: { type: "button", class: "_menu-lang-btn", title: "Portugu\xEAs / English" },
+              children: [{ type: "#text", text: this.lang === "pt" ? "EN" : "PT" }]
+            }] : [],
             { type: "#text", text: labels.menuTitle }
           ]
         },
@@ -1394,7 +1705,7 @@ var _Accessibility = class _Accessibility {
               type: "button",
               attrs: { class: "_menu-hotkeys-help-btn", title: labels.hotkeysHelpTitle },
               children: [
-                { type: "span", attrs: { class: this.options.icon.fontClass, style: `font-family: var(--_access-menu-hotkeys-help-btn-font-family, ${this._fixedDefaultFont}); font-size: 16px; line-height: 1;` }, children: [{ type: "#text", text: !((_b = this.options.icon) == null ? void 0 : _b.useEmojis) ? "help" : "\u2753" }] },
+                { type: "span", attrs: { class: this.options.icon.fontClass, style: `font-family: var(--_access-menu-hotkeys-help-btn-font-family, ${this._fixedDefaultFont}); font-size: 16px; line-height: 1;` }, children: [{ type: "#text", text: !((_c = this.options.icon) == null ? void 0 : _c.useEmojis) ? "help" : "\u2753" }] },
                 { type: "span", children: [{ type: "#text", text: labels.hotkeysHelpTitle }] }
               ]
             }] : []
@@ -1457,7 +1768,7 @@ var _Accessibility = class _Accessibility {
       var _a2;
       const ic = document.getElementById("iconBigCursor");
       if (ic) {
-        ic.outerHTML += '<svg version="1.1" id="iconBigCursorSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" style="position:absolute;width:19px;height:19px;top:9px;left:9px" xml:space="preserve"><path d="M 423.547 323.115 l -320 -320 c -3.051 -3.051 -7.637 -3.947 -11.627 -2.304 s -6.592 5.547 -6.592 9.856 V 480 c 0 4.501 2.837 8.533 7.083 10.048 c 4.224 1.536 8.981 0.192 11.84 -3.285 l 85.205 -104.128 l 56.853 123.179 c 1.792 3.883 5.653 6.187 9.685 6.187 c 1.408 0 2.837 -0.277 4.203 -0.875 l 74.667 -32 c 2.645 -1.131 4.736 -3.285 5.76 -5.973 c 1.024 -2.688 0.939 -5.675 -0.277 -8.299 l -57.024 -123.52 h 132.672 c 4.309 0 8.213 -2.603 9.856 -6.592 C 427.515 330.752 426.598 326.187 423.547 323.115 Z"/></svg>';
+        ic.outerHTML += '<svg version="1.1" id="iconBigCursorSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" style="width:32px;height:32px;flex:0 0 auto" xml:space="preserve"><path d="M 423.547 323.115 l -320 -320 c -3.051 -3.051 -7.637 -3.947 -11.627 -2.304 s -6.592 5.547 -6.592 9.856 V 480 c 0 4.501 2.837 8.533 7.083 10.048 c 4.224 1.536 8.981 0.192 11.84 -3.285 l 85.205 -104.128 l 56.853 123.179 c 1.792 3.883 5.653 6.187 9.685 6.187 c 1.408 0 2.837 -0.277 4.203 -0.875 l 74.667 -32 c 2.645 -1.131 4.736 -3.285 5.76 -5.973 c 1.024 -2.688 0.939 -5.675 -0.277 -8.299 l -57.024 -123.52 h 132.672 c 4.309 0 8.213 -2.603 9.856 -6.592 C 427.515 330.752 426.598 326.187 423.547 323.115 Z"/></svg>';
         (_a2 = document.getElementById("iconBigCursor")) == null ? void 0 : _a2.remove();
       }
     }, 1);
@@ -1468,6 +1779,7 @@ var _Accessibility = class _Accessibility {
         if (e.key === "Enter") handler();
       }, false);
     };
+    (_d = menuElem.querySelector("._menu-lang-btn")) == null ? void 0 : _d.addEventListener("click", () => this.toggleLanguage());
     addToggleListener(menuElem.querySelector("._menu-close-btn"), () => this.toggleMenu());
     addToggleListener(menuElem.querySelector("._menu-reset-btn"), () => this.resetAll());
     addToggleListener(menuElem.querySelector("._menu-hotkeys-help-btn"), () => this.menuInterface.hotkeysHelp());
@@ -1545,6 +1857,8 @@ var _Accessibility = class _Accessibility {
     this.menuInterface.readingGuide(true);
     this.menuInterface.dyslexicFont(true);
     this.menuInterface.hideImages(true);
+    this.menuInterface.darkMode(true);
+    this.menuInterface.alignLeft(true);
     this.resetTextSize();
     this.resetTextSpace();
     this.resetLineHeight();
@@ -1622,25 +1936,22 @@ var _Accessibility = class _Accessibility {
     this.onChange(true);
     let factor = (isIncrease ? 1 : -1) * (this.options.textEmlMode ? 20 : 2);
     const exclude = Array.from(document.querySelectorAll("._access *"));
+    const changes = [];
     document.querySelectorAll("*:not(._access)").forEach((el) => {
       if (exclude.includes(el)) return;
+      const style = getComputedStyle(el);
+      let lh = style.lineHeight;
       if (this.options.textPixelMode) {
-        const lh = getComputedStyle(el).lineHeight;
-        if (lh == null ? void 0 : lh.includes("px")) {
-          if (!el.getAttribute("data-init-line-height")) el.setAttribute("data-init-line-height", lh);
-          el.style.lineHeight = parseInt(lh) + factor + "px";
-        }
+        if (lh == null ? void 0 : lh.includes("px")) changes.push([el, parseInt(lh) + factor + "px"]);
       } else if (this.options.textEmlMode) {
-        let lh = getComputedStyle(el).lineHeight;
-        const fs = getComputedStyle(el).fontSize;
-        if (lh === "normal") lh = parseInt(fs) * 1.2 + "px";
-        if (lh == null ? void 0 : lh.includes("px")) {
-          const pct = parseInt(lh) * 100 / parseInt(fs);
-          if (!el.getAttribute("data-init-line-height")) el.setAttribute("data-init-line-height", pct + "%");
-          el.style.lineHeight = pct + factor + "%";
-        }
-        if (typeof this._stateValues.body.lineHeight === "undefined") this._stateValues.body.lineHeight = "";
+        const fs = parseFloat(style.fontSize);
+        if (lh === "normal") lh = fs * 1.2 + "px";
+        if (lh == null ? void 0 : lh.includes("px")) changes.push([el, Math.round(parseFloat(lh) * 100 / fs + factor) + "%"]);
       }
+    });
+    changes.forEach(([el, value]) => {
+      if (!el.hasAttribute("data-init-line-height")) el.setAttribute("data-init-line-height", el.style.lineHeight);
+      el.style.lineHeight = value;
     });
     if (this._stateValues.textToSpeech) this.textToSpeech(`Line Height ${isIncrease ? "Increased" : "Decreased"}`);
   }
@@ -1670,7 +1981,7 @@ var _Accessibility = class _Accessibility {
     if (this._stateValues.textToSpeech) this.textToSpeech(`Text Spacing ${isIncrease ? "Increased" : "Decreased"}`);
   }
   pickVoice(voices, lang) {
-    var _a;
+    var _a, _b, _c;
     if (!lang) return void 0;
     const target = lang.toLowerCase();
     const base = target.split("-")[0];
@@ -1678,11 +1989,19 @@ var _Accessibility = class _Accessibility {
     if (!candidates.length) return void 0;
     const exact = candidates.filter((v) => v.lang.toLowerCase() === target);
     const pool = exact.length ? exact : candidates;
-    return (_a = pool.find((v) => !v.localService)) != null ? _a : pool[0];
+    if ((_a = this.options.language) == null ? void 0 : _a.toggle) {
+      for (const name of (_b = preferredVoices[base]) != null ? _b : []) {
+        const match = candidates.find((v) => name.test(v.name));
+        if (match) return match;
+      }
+    }
+    return (_c = pool.find((v) => !v.localService)) != null ? _c : pool[0];
   }
   textToSpeech(text) {
+    var _a;
     const w = window;
     if (!w.SpeechSynthesisUtterance || !w.speechSynthesis) return;
+    if (this.options.language.textToSpeechLang.startsWith("pt")) text = (_a = ptBRAnnouncements[text]) != null ? _a : text;
     const msg = new w.SpeechSynthesisUtterance(text);
     msg.lang = this.options.language.textToSpeechLang;
     msg.rate = this._stateValues.speechRate;
@@ -1809,6 +2128,7 @@ var _Accessibility = class _Accessibility {
     this._storage.set("_accessState", this.sessionState);
   }
   setSessionFromCache() {
+    var _a, _b;
     const s = this._storage.get("_accessState");
     if (!s) return;
     if (s.textSize) {
@@ -1826,11 +2146,13 @@ var _Accessibility = class _Accessibility {
       if (n > 0) while (n--) this.alterLineHeight(true);
       else while (n++) this.alterLineHeight(false);
     }
+    if (s.darkMode) this.menuInterface.darkMode();
+    for (let n = Number((_a = s.alignLeft) != null ? _a : 0); n > 0; n--) this.menuInterface.alignLeft();
     if (s.invertColors) this.menuInterface.invertColors();
     if (s.grayHues) this.menuInterface.grayHues();
     if (s.underlineLinks) this.menuInterface.underlineLinks();
     if (s.bigCursor) this.menuInterface.bigCursor();
-    if (s.readingGuide) this.menuInterface.readingGuide();
+    for (let n = Number((_b = s.readingGuide) != null ? _b : 0); n > 0; n--) this.menuInterface.readingGuide();
     this.sessionState = s;
   }
   destroy() {
@@ -1895,27 +2217,6 @@ function removeTheme() {
   var _a;
   (_a = document.getElementById("accessibility-widget-theme")) == null ? void 0 : _a.remove();
 }
-
-// src/presets/pt-br.ts
-var ptBRLabels = {
-  resetTitle: "Resetar",
-  closeTitle: "Fechar",
-  menuTitle: "Menu de Acessibilidade",
-  increaseText: "Aumentar texto",
-  increaseTextSpacing: "Aumentar espa\xE7amento",
-  invertColors: "Inverter cores",
-  grayHues: "Tons de cinza",
-  bigCursor: "Cursor grande",
-  readingGuide: "Guia de leitura",
-  underlineLinks: "Sublinhar links",
-  textToSpeech: "Texto para fala",
-  disableAnimations: "Desativar anima\xE7\xF5es",
-  increaseLineHeight: "Aumentar altura de linha",
-  hotkeyPrefix: "Atalho: ",
-  hotkeysHelpTitle: "Atalhos de teclado",
-  dyslexicFont: "Fonte para dislexia",
-  hideImages: "Ocultar imagens"
-};
 
 // src/presets/modules.ts
 function createModule(config) {
