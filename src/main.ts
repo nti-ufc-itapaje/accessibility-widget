@@ -1149,6 +1149,8 @@ export class Accessibility implements IAccessibility {
   }
 
   onKeyDown(e: KeyboardEvent) {
+    // AltGr chega como Ctrl+Alt no Windows; no ABNT2 é usado para digitar "/", "?" e "°".
+    if (e.getModifierState('AltGraph')) return;
     const act = Object.entries(this.options.hotkeys!.keys).find(([, keys]) =>
       keys.every((k: string | number) => Number.isInteger(k) ? e.keyCode === k : (e as any)[k] === true)
     );

@@ -2100,6 +2100,7 @@ var Accessibility = (() => {
         this.menuInterface[action](void 0, button);
     }
     onKeyDown(e) {
+      if (e.getModifierState("AltGraph")) return;
       const act = Object.entries(this.options.hotkeys.keys).find(
         ([, keys]) => keys.every((k) => Number.isInteger(k) ? e.keyCode === k : e[k] === true)
       );
